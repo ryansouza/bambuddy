@@ -34,6 +34,9 @@ def mock_plug():
     plug.rest_energy_url = None
     plug.rest_energy_path = "energy.today"
     plug.rest_energy_multiplier = 1.0
+    plug.rest_total_url = None
+    plug.rest_total_path = "energy.total"
+    plug.rest_total_multiplier = 1.0
     return plug
 
 
@@ -190,6 +193,7 @@ class TestGetEnergy:
         mock_plug.rest_status_url = None
         mock_plug.rest_power_url = None
         mock_plug.rest_energy_url = None
+        mock_plug.rest_total_url = None
         result = await service.get_energy(mock_plug)
         assert result is None
 
@@ -205,11 +209,14 @@ class TestGetEnergy:
         """Power and energy fetched from different URLs."""
         mock_plug.rest_power_url = "http://192.168.1.50:8087/power"
         mock_plug.rest_energy_url = "http://192.168.1.50:8087/energy"
+        mock_plug.rest_total_url = "http://192.168.1.50:8087/total"
 
         power_response = MagicMock()
         power_response.json.return_value = {"power": 9.5}
         energy_response = MagicMock()
         energy_response.json.return_value = {"energy": {"today": 30947.07}}
+        total_response = MagicMock()
+        total_response.json.return_value = {"energy": {"total": 12345.67}}
 
         call_count = 0
 
@@ -218,6 +225,8 @@ class TestGetEnergy:
             call_count += 1
             if "power" in url:
                 return power_response
+            if "total" in url:
+                return total_response
             return energy_response
 
         with patch.object(service, "_send_request", side_effect=mock_send):
@@ -226,35 +235,41 @@ class TestGetEnergy:
         assert call_count == 2
         assert result["power"] == 9.5
         assert result["today"] == 30947.07
+        assert result["total"] == 12345.67
 
     @pytest.mark.asyncio
     async def test_energy_with_multipliers(self, service, mock_plug):
         """Multipliers convert units (e.g., Wh → kWh)."""
         mock_plug.rest_energy_multiplier = 0.001  # Wh → kWh
+        mock_plug.rest_total_multiplier = 0.1  # Wh → kWh
 
         mock_response = MagicMock()
-        mock_response.json.return_value = {"power": 9.5, "energy": {"today": 30947.07}}
+        mock_response.json.return_value = {"power": 9.5, "energy": {"today": 30947.07, "total": 12345.67}}
 
         with patch.object(service, "_send_request", new_callable=AsyncMock, return_value=mock_response):
             result = await service.get_energy(mock_plug)
 
         assert result["power"] == 9.5  # No multiplier (default 1.0)
         assert result["today"] == pytest.approx(30.94707)  # 30947.07 * 0.001
+        assert result["today"] == pytest.approx(1234.567)  # 12345.67 * 0.1
 
     @pytest.mark.asyncio
     async def test_energy_separate_url_falls_back_to_status(self, service, mock_plug):
-        """When no separate URL is set, falls back to status URL."""
+        """When no separate URL is set, falls back to status URL and makes only one HTTP request"""
         mock_plug.rest_power_url = None
         mock_plug.rest_energy_url = None
+        mock_plug.rest_total_url = None
 
         mock_response = MagicMock()
-        mock_response.json.return_value = {"power": 42.5, "energy": {"today": 1.23}}
+        mock_response.json.return_value = {"power": 42.5, "energy": {"today": 1.23, "total": 12.3}}
 
         with patch.object(service, "_send_request", new_callable=AsyncMock, return_value=mock_response):
             result = await service.get_energy(mock_plug)
 
+        assert mock_send.call_count == 1
         assert result["power"] == 42.5
         assert result["today"] == 1.23
+        assert result["total"] == 12.3
 
     @pytest.mark.asyncio
     async def test_energy_no_urls_at_all(self, service, mock_plug):
@@ -262,25 +277,10 @@ class TestGetEnergy:
         mock_plug.rest_status_url = None
         mock_plug.rest_power_url = None
         mock_plug.rest_energy_url = None
+        mock_plug.rest_total_url = None
 
         result = await service.get_energy(mock_plug)
         assert result is None
-
-    @pytest.mark.asyncio
-    async def test_energy_deduplicates_same_url(self, service, mock_plug):
-        """When power and energy both fall back to status URL, only one HTTP request is made."""
-        mock_plug.rest_power_url = None
-        mock_plug.rest_energy_url = None
-
-        mock_response = MagicMock()
-        mock_response.json.return_value = {"power": 42.5, "energy": {"today": 1.23}}
-
-        with patch.object(service, "_send_request", new_callable=AsyncMock, return_value=mock_response) as mock_send:
-            result = await service.get_energy(mock_plug)
-
-        assert mock_send.call_count == 1
-        assert result["power"] == 42.5
-        assert result["today"] == 1.23
 
 
 class TestTestConnection:

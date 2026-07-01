@@ -71,6 +71,9 @@ class SmartPlug(Base):
     rest_energy_multiplier: Mapped[float] = mapped_column(
         Float, server_default="1.0"
     )  # Unit conversion (e.g., 0.001 for Wh→kWh)
+    rest_total_url: Mapped[str | None] = mapped_column(String(500), nullable=True)  # Separate URL for total power data
+    rest_total_path: Mapped[str | None] = mapped_column(String(200), nullable=True)  # JSON path for total power (watts)
+    rest_total_multiplier: Mapped[float] = mapped_column(Float, server_default="1.0")  # Unit conversion for total power
 
     # Link to printer (multiple plugs/scripts can be linked to one printer)
     printer_id: Mapped[int | None] = mapped_column(ForeignKey("printers.id", ondelete="SET NULL"), nullable=True)

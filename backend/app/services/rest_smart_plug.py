@@ -206,11 +206,12 @@ class RESTSmartPlugService:
 
         power_url = plug.rest_power_url or plug.rest_status_url if plug.rest_power_path else None
         energy_url = plug.rest_energy_url or plug.rest_status_url if plug.rest_energy_path else None
+        total_url = plug.rest_total_url or plug.rest_status_url if plug.rest_total_path else None
 
         # Fetch data — deduplicate when both resolve to the same URL
         fetched: dict[str, Any] = {}
 
-        for url in {power_url, energy_url} - {None}:
+        for url in {power_url, energy_url, total_url} - {None}:
             fetched[url] = await self._fetch_json(url, headers)
 
         # Extract power value
@@ -228,6 +229,15 @@ class RESTSmartPlugService:
             if raw is not None:
                 try:
                     energy["today"] = float(raw) * (plug.rest_energy_multiplier or 1.0)
+                except (ValueError, TypeError):
+                    pass
+
+        # Extract total energy value
+        if plug.rest_total_path and total_url and fetched.get(total_url) is not None:
+            raw = self._extract_json_path(fetched[total_url], plug.rest_total_path)
+            if raw is not None:
+                try:
+                    energy["total"] = float(raw) * (plug.rest_total_multiplier or 1.0)
                 except (ValueError, TypeError):
                     pass
 

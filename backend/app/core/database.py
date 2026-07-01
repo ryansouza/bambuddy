@@ -2109,6 +2109,11 @@ async def run_migrations(conn):
     await _safe_execute(conn, "ALTER TABLE smart_plugs ADD COLUMN rest_energy_url VARCHAR(500)")
     await _safe_execute(conn, "ALTER TABLE smart_plugs ADD COLUMN rest_energy_multiplier REAL DEFAULT 1.0")
 
+    # Migration: Add REST smart plug total power fields
+    await _safe_execute(conn, "ALTER TABLE smart_plugs ADD COLUMN rest_total_url VARCHAR(500)")
+    await _safe_execute(conn, "ALTER TABLE smart_plugs ADD COLUMN rest_total_path VARCHAR(200)")
+    await _safe_execute(conn, "ALTER TABLE smart_plugs ADD COLUMN rest_total_multiplier REAL DEFAULT 1.0")
+
     # Migration: Add batch_id column to print_queue for batch grouping
     try:
         async with conn.begin_nested():
